@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, HTMLResponse
+from fastapi.staticfiles import StaticFiles
 import shutil
 import os
 import uuid
@@ -11,15 +12,15 @@ app = FastAPI(title="Urdu Transcription API")
 UPLOAD_DIR = "temp_uploads"
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-@app.get("/")
-def home():
-    return {"message": "Urdu Transcription API is running"}
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    with open("templates/index.html", "r", encoding="utf-8") as f:
+        return f.read()
 
 @app.post("/transcribe")
 async def transcribe_clip(file: UploadFile = File(...)):
     unique_id = str(uuid.uuid4())[:8]
     clip_name = f"{unique_id}_{file.filename}"
-
     input_path = os.path.join(UPLOAD_DIR, clip_name)
     audio_path = os.path.join(UPLOAD_DIR, f"{unique_id}_clean.wav")
 

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Urdu Transcription API</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f1117; color: #e2e8f0; min-height: 100vh; padding: 2rem; }
+.header { margin-bottom: 2rem; }
+.header h1 { font-size: 24px; font-weight: 500; color: #f1f5f9; }
+.header p { font-size: 14px; color: #94a3b8; margin-top: 4px; }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 2rem; }
+.stat { background: #1e2433; border-radius: 10px; padding: 1rem; }
+.stat-label { font-size: 11px; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+.stat-value { font-size: 26px; font-weight: 500; color: #f1f5f9; }
+.stat-sub { font-size: 12px; color: #64748b; margin-top: 2px; }
+.main { display: grid; grid-template-columns: 1fr 1.5fr; gap: 16px; }
+.card { background: #1e2433; border: 0.5px solid #2d3748; border-radius: 12px; padding: 1.25rem; }
+.card-title { font-size: 14px; font-weight: 500; color: #f1f5f9; margin-bottom: 1rem; }
+.upload-zone { border: 1.5px dashed #334155; border-radius: 8px; padding: 2rem 1rem; text-align: center; cursor: pointer; transition: background 0.15s; margin-bottom: 1rem; }
+.upload-zone:hover { background: #263044; }
+.upload-icon { width: 40px; height: 40px; margin: 0 auto 10px; border-radius: 50%; background: #1e3a5f; display: flex; align-items: center; justify-content: center; }
+.upload-icon svg { width: 20px; height: 20px; stroke: #60a5fa; fill: none; stroke-width: 2; stroke-linecap: round; }
+.upload-text { font-size: 14px; color: #94a3b8; }
+.upload-text span { color: #60a5fa; }
+.upload-hint { font-size: 12px; color: #475569; margin-top: 4px; }
+.selected-file { font-size: 13px; color: #94a3b8; margin-bottom: 1rem; padding: 8px 12px; background: #263044; border-radius: 8px; display: none; }
+.progress { display: none; margin-bottom: 1rem; }
+.progress-bar-bg { height: 4px; background: #263044; border-radius: 2px; overflow: hidden; }
+.progress-bar { height: 100%; width: 0%; background: #3b82f6; border-radius: 2px; transition: width 0.3s; }
+.progress-text { font-size: 12px; color: #64748b; margin-top: 6px; }
+.btn { width: 100%; padding: 10px; background: #3b82f6; border: none; border-radius: 8px; font-size: 14px; font-weight: 500; color: #fff; cursor: pointer; transition: background 0.15s; }
+.btn:hover { background: #2563eb; }
+.btn:disabled { background: #263044; color: #475569; cursor: not-allowed; }
+.endpoint-box { margin-top: 12px; padding-top: 12px; border-top: 0.5px solid #2d3748; }
+.endpoint-label { font-size: 12px; color: #475569; margin-bottom: 6px; }
+.endpoint-code { font-size: 11px; font-family: monospace; color: #94a3b8; background: #263044; padding: 8px 10px; border-radius: 8px; word-break: break-all; }
+.results-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.badge { font-size: 11px; padding: 3px 8px; border-radius: 6px; background: #1e3a5f; color: #60a5fa; display: none; }
+.empty-state { text-align: center; padding: 3rem 1rem; color: #475569; font-size: 14px; }
+.segment-list { max-height: 380px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.segment { background: #263044; border-radius: 8px; padding: 10px 12px; }
+.segment-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.timestamp { font-size: 11px; font-weight: 500; color: #60a5fa; font-family: monospace; background: #1e3a5f; padding: 2px 6px; border-radius: 4px; }
+.conf-badge { font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+.conf-high { background: #14532d; color: #4ade80; }
+.conf-med { background: #713f12; color: #fbbf24; }
+.conf-low { background: #7f1d1d; color: #f87171; }
+.urdu-text { font-size: 16px; color: #f1f5f9; direction: rtl; text-align: right; margin-bottom: 4px; line-height: 1.7; }
+.roman-text { font-size: 12px; color: #64748b; font-style: italic; }
+.word-count { font-size: 11px; color: #475569; margin-top: 4px; }
+.segment-list::-webkit-scrollbar { width: 4px; }
+.segment-list::-webkit-scrollbar-track { background: #1e2433; }
+.segment-list::-webkit-scrollbar-thumb { background: #334155; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Urdu Transcription API</h1>
+  <p>Upload a video or audio clip to transcribe Urdu speech with Roman Urdu output</p>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="stat-label">Clips processed</div>
+    <div class="stat-value" id="stat-clips">0</div>
+    <div class="stat-sub">total uploads</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Segments</div>
+    <div class="stat-value" id="stat-segs">0</div>
+    <div class="stat-sub">speech chunks</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Words</div>
+    <div class="stat-value" id="stat-words">0</div>
+    <div class="stat-sub">transcribed</div>
+  </div>
+  <div class="stat">
+    <div class="stat-label">Avg confidence</div>
+    <div class="stat-value" id="stat-conf">—</div>
+    <div class="stat-sub">word accuracy</div>
+  </div>
+</div>
+
+<div class="main">
+  <div class="card">
+    <div class="card-title">Upload clip</div>
+    <div class="upload-zone" id="drop-zone" onclick="document.getElementById('file-input').click()">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <div class="upload-text">Drop file here or <span>browse</span></div>
+      <div class="upload-hint">MP4, MP3, WAV — max 5 min</div>
+    </div>
+    <input type="file" id="file-input" style="display:none" accept="video/*,audio/*">
+    <div class="selected-file" id="selected-file"></div>
+    <div class="progress" id="progress">
+      <div class="progress-bar-bg"><div class="progress-bar" id="progress-bar"></div></div>
+      <div class="progress-text" id="progress-text">Uploading...</div>
+    </div>
+    <button class="btn" id="transcribe-btn" disabled onclick="transcribe()">Transcribe</button>
+    <div class="endpoint-box">
+      <div class="endpoint-label">API endpoint</div>
+      <div class="endpoint-code">POST /transcribe</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="results-header">
+      <div class="card-title" style="margin-bottom:0">Results</div>
+      <span class="badge" id="result-badge"></span>
+    </div>
+    <div class="empty-state" id="empty-state">Upload a clip to see transcription results here</div>
+    <div class="segment-list" id="segment-list"></div>
+  </div>
+</div>
+
+<script>
+const API_URL = '/transcribe';
+let stats = { clips:0, segs:0, words:0, confTotal:0, confCount:0 };
+
+document.getElementById('file-input').addEventListener('change', function() {
+  const f = this.files[0];
+  if (!f) return;
+  const sf = document.getElementById('selected-file');
+  sf.textContent = f.name + ' (' + (f.size/1024/1024).toFixed(1) + ' MB)';
+  sf.style.display = 'block';
+  document.getElementById('transcribe-btn').disabled = false;
+});
+
+const dz = document.getElementById('drop-zone');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.style.background='#263044'; });
+dz.addEventListener('dragleave', () => { dz.style.background=''; });
+dz.addEventListener('drop', e => {
+  e.preventDefault(); dz.style.background='';
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  document.getElementById('file-input').files = e.dataTransfer.files;
+  const sf = document.getElementById('selected-file');
+  sf.textContent = f.name + ' (' + (f.size/1024/1024).toFixed(1) + ' MB)';
+  sf.style.display = 'block';
+  document.getElementById('transcribe-btn').disabled = false;
+});
+
+function setProgress(pct, text) {
+  document.getElementById('progress').style.display = 'block';
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-text').textContent = text;
+}
+
+async function transcribe() {
+  const fileInput = document.getElementById('file-input');
+  if (!fileInput.files[0]) return;
+  const btn = document.getElementById('transcribe-btn');
+  btn.disabled = true;
+  btn.textContent = 'Processing...';
+  setProgress(20, 'Uploading clip...');
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+  try {
+    setProgress(50, 'Transcribing with Groq Whisper...');
+    const res = await fetch(API_URL, { method:'POST', body:formData });
+    setProgress(80, 'Processing results...');
+    const data = await res.json();
+    setProgress(100, 'Done');
+    if (data.status === 'success') { renderResults(data); updateStats(data); }
+    else { showError(data.error || 'Unknown error'); }
+  } catch(e) { showError('Could not connect to API'); }
+  setTimeout(() => {
+    document.getElementById('progress').style.display = 'none';
+    btn.disabled = false;
+    btn.textContent = 'Transcribe';
+  }, 1500);
+}
+
+function renderResults(data) {
+  document.getElementById('empty-state').style.display = 'none';
+  const badge = document.getElementById('result-badge');
+  badge.style.display = 'inline';
+  badge.textContent = data.total_segments + ' segments · ' + data.total_words + ' words';
+  const list = document.getElementById('segment-list');
+  list.innerHTML = '';
+  data.segments.forEach(seg => {
+    const avgConf = seg.words.length > 0 ? Math.round(seg.words.reduce((a,w) => a+w.word_confidence,0)/seg.words.length) : 0;
+    const confClass = avgConf>=80?'conf-high':avgConf>=60?'conf-med':'conf-low';
+    const confLabel = avgConf>=80?'HIGH':avgConf>=60?'MEDIUM':'LOW';
+    const div = document.createElement('div');
+    div.className = 'segment';
+    div.innerHTML = `
+      <div class="segment-meta">
+        <span class="timestamp">${seg.segment_start} → ${seg.segment_end}</span>
+        ${avgConf>0?`<span class="conf-badge ${confClass}">${confLabel} ${avgConf}%</span>`:''}
+      </div>
+      <div class="urdu-text">${seg.urdu_sentence}</div>
+      <div class="roman-text">${seg.roman_sentence}</div>
+      <div class="word-count">${seg.words.length} words</div>`;
+    list.appendChild(div);
+  });
+}
+
+function updateStats(data) {
+  stats.clips++; stats.segs+=data.total_segments; stats.words+=data.total_words;
+  let total=0,count=0;
+  data.segments.forEach(seg=>seg.words.forEach(w=>{total+=w.word_confidence;count++;}));
+  if(count>0){stats.confTotal+=total;stats.confCount+=count;}
+  document.getElementById('stat-clips').textContent=stats.clips;
+  document.getElementById('stat-segs').textContent=stats.segs;
+  document.getElementById('stat-words').textContent=stats.words;
+  document.getElementById('stat-conf').textContent=stats.confCount>0?Math.round(stats.confTotal/stats.confCount)+'%':'—';
+}
+
+function showError(msg) {
+  document.getElementById('empty-state').style.display='block';
+  document.getElementById('empty-state').textContent='Error: '+msg;
+}
+</script>
+</body>
+</html>

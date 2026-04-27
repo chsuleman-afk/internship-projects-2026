@@ -41,6 +41,9 @@ async def transcribe_clip(file: UploadFile = File(...)):
         })
 
     except Exception as e:
+        import traceback
+        print("=== ERROR ===")
+        print(traceback.format_exc())
         return JSONResponse(status_code=500, content={"error": str(e)})
 
     finally:

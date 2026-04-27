@@ -192,7 +192,7 @@ function renderResults(data) {
     div.innerHTML = `
       <div class="segment-meta">
         <span class="timestamp">${seg.segment_start} → ${seg.segment_end}</span>
-        ${avgConf>0?`<span class="conf-badge ${confClass}">${confLabel} ${avgConf}%</span>`:''}
+        ${avgConf>0 && avgConf!==50?`<span class="conf-badge ${confClass}">${confLabel} ${avgConf}%</span>`:''}
       </div>
       <div class="urdu-text">${seg.urdu_sentence}</div>
       <div class="roman-text">${seg.roman_sentence}</div>

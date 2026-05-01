@@ -17,7 +17,11 @@ jobs:
       - name: Install dependencies
         run: |
           cd practise-app
-          pip install -r requirements.txt
+          pip3 install -r requirements.txt pytest httpx
+      - name: Run tests
+        run: |
+          cd practise-app
+          python3 -m pytest test_main.py -v
       - name: Run tests
         run: |
           cd practise-app

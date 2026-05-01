@@ -101,7 +101,7 @@ HTML = """
   <div id="auth-section">
     <header style="margin-bottom:2rem;text-align:center">
       <h1>Taskflow</h1>
-      <p class="subtitle">Stay focused. Get things done.</p>
+      <p class="subtitle">Stay focused. Get things done. — Powered by AWS Pipeline</p>
     </header>
     <div class="card">
       <div class="tab">

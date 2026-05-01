@@ -1,0 +1,78 @@
+name: Deploy FastAPI App
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'practise-app/**'
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          cd practise-app
+          pip3 install -r requirements.txt pytest httpx
+
+      - name: Run tests
+        env:
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+        run: |
+          cd practise-app
+          python3 -m pytest test_main.py -v
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to EC2
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_PRIVATE_KEY }}
+          script: |
+            cd intern2026/practise-app
+            git pull origin main
+            pip3 install -r requirements.txt --break-system-packages
+            fuser -k 8000/tcp || true
+            nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
+            sleep 2
+
+      - name: Notify success
+        if: success()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: Pipeline Success - Taskflow deployed
+          body: Your FastAPI Taskflow app was successfully tested and deployed to AWS EC2.
+          to: chdrsuleman@gmail.com
+          from: ${{ secrets.EMAIL_USERNAME }}
+
+      - name: Notify failure
+        if: failure()
+        uses: dawidd6/action-send-mail@v3
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          username: ${{ secrets.EMAIL_USERNAME }}
+          password: ${{ secrets.EMAIL_PASSWORD }}
+          subject: Pipeline Failed - Taskflow
+          body: Something went wrong in your pipeline. Please check GitHub Actions for details.
+          to: chdrsuleman@gmail.com
+          from: ${{ secrets.EMAIL_USERNAME }}

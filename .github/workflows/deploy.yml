@@ -21,7 +21,7 @@ jobs:
       - name: Run tests
         run: |
           cd practise-app
-          pytest test_main.py -v
+          python -m pytest test_main.py -v
 
   deploy:
     needs: test

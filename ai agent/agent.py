@@ -1,16 +1,21 @@
 from groq import Groq
+from dotenv import load_dotenv
+import os
 
-# Step 1: Connect to Groq
-client = Groq(api_key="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")
+# Load keys from .env file
+load_dotenv()
 
-# Step 2: Create our agent
+# Connect to Groq
+client = Groq(api_key=os.getenv("GROQ_API_KEY"))
+
+# Create our agent
 response = client.chat.completions.create(
     model="llama-3.3-70b-versatile",
     messages=[
         {"role": "system", "content": "You are a helpful assistant."},
-        {"role": "user", "content": "What did I ask before?"}
+        {"role": "user", "content": "What is Python?"}
     ]
 )
 
-# Step 3: Print the response
+# Print the response
 print(response.choices[0].message.content)

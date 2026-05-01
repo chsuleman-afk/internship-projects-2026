@@ -36,7 +36,7 @@ jobs:
           script: |
             cd intern2026/practise-app
             git pull origin main
-            pip3 install -r requirements.txt --break-system-packages
+            pip install -r requirements.txt pytest httpx --break-system-packages
             fuser -k 8000/tcp || true
             nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
             sleep 2

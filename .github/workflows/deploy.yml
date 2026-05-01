@@ -19,13 +19,15 @@ jobs:
           cd practise-app
           pip3 install -r requirements.txt pytest httpx
       - name: Run tests
+        env:
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
         run: |
           cd practise-app
           python3 -m pytest test_main.py -v
-      - name: Run tests
-        run: |
-          cd practise-app
-          python -m pytest test_main.py -v
 
   deploy:
     needs: test
@@ -40,7 +42,7 @@ jobs:
           script: |
             cd intern2026/practise-app
             git pull origin main
-            pip install -r requirements.txt pytest httpx --break-system-packages
+            pip3 install -r requirements.txt --break-system-packages
             fuser -k 8000/tcp || true
             nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
             sleep 2

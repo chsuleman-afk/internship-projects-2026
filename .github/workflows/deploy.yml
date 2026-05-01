@@ -20,5 +20,5 @@ jobs:
             cd intern2026/practise-app
             git pull origin main
             pip3 install -r requirements.txt --break-system-packages
-            pkill -f uvicorn || true
+            fuser -k 8000/tcp || true
             nohup python3 -m uvicorn main:app --host 0.0.0.0 --port 8000 &

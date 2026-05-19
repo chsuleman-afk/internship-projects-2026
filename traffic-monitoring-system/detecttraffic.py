@@ -91,39 +91,13 @@ elif args.mode == 'ipcam':
 
 # ════════════════════════════════
 # ── FEATURE CONFIGURATION ──
-# Edit these values to control
-# system behavior and GPU load
 # ════════════════════════════════
 
-# --- Preview Window ---
-# True  = show live video window while processing
-# False = no window, runs faster, recommended for
-#         server or headless deployment
-SHOW_PREVIEW = True
+SHOW_PREVIEW      = True
+SAVE_VIDEO        = True
+DETECT_SPEED      = True
+DETECT_OCCUPANCY  = True
 
-# --- Save Output Video ---
-# True  = save annotated mp4 to disk
-# False = no video saved, only CSV report
-#         disable to reduce disk I/O and encoding load
-SAVE_VIDEO = True
-
-# --- Speed Detection ---
-# True  = estimate and display speed for each vehicle
-# False = skip speed calculation, reduces CPU load
-DETECT_SPEED = True
-
-# --- Motorcycle Occupancy Classifier ---
-# True  = run second model to count persons on motorcycle
-#         (1 Person / 2 Persons / 3 Persons)
-# False = skip classifier, significantly reduces GPU load
-#         motorcycle will just show as motorcycle
-DETECT_OCCUPANCY = True
-
-# --- Active Vehicle Classes ---
-# Remove any class name you do not want detected
-# Fewer classes = less processing load
-# Available: car, motorcycle, bus, truck,
-#            rickshaw, loading_van, van
 DETECT_CLASSES = [
     'car',
     'motorcycle',
@@ -134,42 +108,18 @@ DETECT_CLASSES = [
     'van'
 ]
 
-# --- Rolling Log File Interval ---
-# A new CSV log file is created every N minutes
-# Example: 10 = new log file every 10 minutes
-# Useful for 24/7 monitoring and shift based reports
 LOG_INTERVAL_MINUTES = 10
 
 # ════════════════════════════════
 # ── PERFORMANCE CONFIGURATION ──
-# Adjust based on your GPU and
-# video resolution
 # ════════════════════════════════
 
-# --- Frame Skip ---
-# 1 = process every frame (maximum accuracy, heaviest load)
-# 2 = process every 2nd frame (recommended for GPU)
-# 6 = process every 6th frame (~10 FPS, lightest load)
-FRAME_SKIP = 2
-
-# --- Inference Image Size ---
-# Higher = better detection of small/distant vehicles
-# Lower  = faster processing
-# Match to your camera resolution:
-#   640  for 720p  (1280x720)
-#   1280 for 1080p (1920x1080)  ← recommended for this system
-#   1536 for 4MP   (2688x1520)
-IMGSZ = 1280
-
-# --- Confidence Threshold ---
-# Lower = detect more vehicles but more false positives
-# Higher = miss some vehicles but more accurate
-# Recommended range: 0.35 to 0.50
+FRAME_SKIP     = 2
+IMGSZ          = 1280
 CONF_THRESHOLD = 0.40
 
 # ════════════════════════════════
-# SYSTEM CONFIG — do not change
-# unless camera position changes
+# SYSTEM CONFIG
 # ════════════════════════════════
 
 SCRIPT_DIR            = os.path.dirname(os.path.abspath(__file__))
@@ -180,14 +130,11 @@ IOU_THRESHOLD    = 0.45
 FRAME_WIDTH      = 1920
 FRAME_HEIGHT     = 1080
 FPS              = 60.0
-# Counting line position — 72% down from top of frame
-# Change only if camera angle is different
 COUNTING_LINE_Y  = int(1080 * 0.72)
 FRAME_CENTER_X   = 960
 PIXEL_TO_METER   = 0.011
 SPEED_SMOOTH_N   = 5
 CLASSIFIER_EVERY = 15
-# Expand motorcycle box upward 80% to capture rider body
 EXPAND_UP        = 0.80
 EXPAND_SIDE      = 0.15
 MAX_BOX_AREA     = FRAME_WIDTH * FRAME_HEIGHT * 0.15
@@ -206,7 +153,6 @@ CUSTOM_CLASSES = {
     6 : 'van'
 }
 
-# Build active target IDs from DETECT_CLASSES
 TARGET_IDS = [
     k for k, v in CUSTOM_CLASSES.items()
     if v in DETECT_CLASSES
@@ -238,13 +184,10 @@ OCCUPANCY_COLORS = {
 # DEVICE
 # ════════════════════════════════
 
-# GPU strongly recommended — CPU is too slow for real time
-# On CPU a 10 minute video takes ~80 minutes to process
 DEVICE = 0 if torch.cuda.is_available() else 'cpu'
 if DEVICE == 'cpu':
     print("WARNING: No GPU detected. Running on CPU.")
     print("WARNING: Real time processing not possible on CPU.")
-    print("WARNING: GPU with CUDA is required for real time.")
 else:
     print(f"Device                 : CUDA GPU")
 
@@ -263,12 +206,10 @@ detection_model = YOLO(CUSTOM_MODEL_PATH)
 detection_model.to(DEVICE)
 print(f"Detection model        : loaded")
 
-# Only load classifier if occupancy detection is enabled
 classifier_model = None
 if DETECT_OCCUPANCY and 'motorcycle' in DETECT_CLASSES:
     if not os.path.exists(CLASSIFIER_MODEL_PATH):
         print(f"WARNING: Classifier not found.")
-        print(f"Place moto_classifier_v3.pt in same folder.")
         print(f"Occupancy detection disabled.")
         DETECT_OCCUPANCY = False
     else:
@@ -279,7 +220,8 @@ else:
     print(f"Classifier model       : disabled")
 
 print(f"Warming up...")
-dummy = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
+dummy = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3),
+                 dtype=np.uint8)
 detection_model.predict(
     source=dummy, imgsz=IMGSZ,
     conf=CONF_THRESHOLD, device=DEVICE,
@@ -305,19 +247,19 @@ print(f"Log interval           : {LOG_INTERVAL_MINUTES} min")
 # OUTPUT PATHS
 # ════════════════════════════════
 
-TIMESTAMP  = datetime.now().strftime("%Y%m%d_%H%M%S")
+TIMESTAMP = datetime.now().strftime("%Y%m%d_%H%M%S")
 
 OUTPUT_VIDEO = os.path.join(
     OUTPUT_DIR,
     f"{BASE_NAME}_output_{TIMESTAMP}.mp4"
 ) if SAVE_VIDEO else None
 
-OUTPUT_CSV = os.path.join(
+# ── Two professional output files ──
+SUMMARY_TXT = os.path.join(
     OUTPUT_DIR,
-    f"{BASE_NAME}_report_{TIMESTAMP}.csv"
+    f"{BASE_NAME}_summary_{TIMESTAMP}.txt"
 )
 
-# Rolling log folder
 LOG_FOLDER = os.path.join(OUTPUT_DIR, "logs")
 os.makedirs(LOG_FOLDER, exist_ok=True)
 
@@ -338,6 +280,7 @@ def estimate_speed(positions, fps, skip):
     speed  = avg_px * PIXEL_TO_METER * (fps/skip) * 3.6
     return round(min(speed, 120.0), 1)
 
+
 def draw_dashboard(frame, counters, occupancy_counters,
                    frame_num, total_frames):
     all_labels = ['car', 'motorcycle', 'bus', 'truck',
@@ -346,7 +289,8 @@ def draw_dashboard(frame, counters, occupancy_counters,
     active_labels = [
         l for l in all_labels
         if l in DETECT_CLASSES and
-           counters['towards'][l] + counters['away'][l] > 0
+           counters['towards'][l] +
+           counters['away'][l] > 0
     ]
 
     show_occupancy = (
@@ -402,9 +346,11 @@ def draw_dashboard(frame, counters, occupancy_counters,
         t = counters['towards'][label]
         a = counters['away'][label]
         if t + a > 0:
-            color = CLASS_COLORS.get(label, (255, 255, 255))
+            color = CLASS_COLORS.get(label,
+                                     (255, 255, 255))
             cv2.putText(frame,
-                        f"{label[:10]}: {t+a}  T:{t} A:{a}",
+                        f"{label[:10]}: {t+a}  "
+                        f"T:{t} A:{a}",
                         (6, y),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.50, color, 2)
@@ -414,23 +360,27 @@ def draw_dashboard(frame, counters, occupancy_counters,
                 cv2.putText(
                     frame,
                     f"  1 Person : {occupancy_counters[0]}",
-                    (6, y), cv2.FONT_HERSHEY_SIMPLEX,
+                    (6, y),
+                    cv2.FONT_HERSHEY_SIMPLEX,
                     0.42, (0, 158, 26), 1)
                 y += 20
                 cv2.putText(
                     frame,
                     f"  2 Persons: {occupancy_counters[1]}",
-                    (6, y), cv2.FONT_HERSHEY_SIMPLEX,
+                    (6, y),
+                    cv2.FONT_HERSHEY_SIMPLEX,
                     0.42, (0, 102, 204), 1)
                 y += 20
                 cv2.putText(
                     frame,
                     f"  3 Persons: {occupancy_counters[2]}",
-                    (6, y), cv2.FONT_HERSHEY_SIMPLEX,
+                    (6, y),
+                    cv2.FONT_HERSHEY_SIMPLEX,
                     0.42, (17, 17, 204), 1)
                 y += 20
 
     return frame
+
 
 def get_log_path(log_index):
     ts = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -438,6 +388,7 @@ def get_log_path(log_index):
         LOG_FOLDER,
         f"{BASE_NAME}_log_{ts}_part{log_index:03d}.csv"
     )
+
 
 def open_log_file(log_index):
     path   = get_log_path(log_index)
@@ -451,34 +402,84 @@ def open_log_file(log_index):
     print(f"Log file opened        : {path}")
     return f, writer, path
 
-def save_csv_report(counters, occupancy_counters,
-                    output_path):
-    with open(output_path, 'w', newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(['TRAFFIC MONITORING REPORT'])
-        writer.writerow(['Generated',
-                         datetime.now().strftime(
-                             "%Y-%m-%d %H:%M:%S")])
-        writer.writerow(['Source', SOURCE])
-        writer.writerow([])
-        writer.writerow(['VEHICLE BREAKDOWN'])
-        writer.writerow(['Vehicle', 'Total',
-                         'Towards', 'Away'])
-        for label in DETECT_CLASSES:
-            t = counters['towards'].get(label, 0)
-            a = counters['away'].get(label, 0)
-            if t + a > 0:
-                writer.writerow([label, t+a, t, a])
-        if DETECT_OCCUPANCY:
-            writer.writerow([])
-            writer.writerow(['MOTORCYCLE OCCUPANCY'])
-            writer.writerow(['1 Person',
-                             occupancy_counters[0]])
-            writer.writerow(['2 Persons',
-                             occupancy_counters[1]])
-            writer.writerow(['3 Persons',
-                             occupancy_counters[2]])
-    print(f"CSV report saved       : {output_path}")
+
+def save_summary_report(counters, occupancy_counters,
+                        duration_secs, source_name,
+                        output_path):
+    """
+    Save clean professional one page summary report
+    as plain text file
+    """
+    total_towards = sum(counters['towards'].values())
+    total_away    = sum(counters['away'].values())
+    total_all     = total_towards + total_away
+
+    mins = int(duration_secs // 60)
+    secs = int(duration_secs % 60)
+
+    lines = []
+    lines.append("=" * 50)
+    lines.append("   TRAFFIC MONITORING SUMMARY REPORT")
+    lines.append("=" * 50)
+    lines.append(f"Generated     : "
+                 f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
+    lines.append(f"Source        : "
+                 f"{os.path.basename(source_name)}")
+    lines.append(f"Duration      : {mins}m {secs}s")
+    lines.append(f"Total Vehicles: {total_all:,}")
+    lines.append("")
+    lines.append("-" * 50)
+    lines.append("VEHICLE COUNTS")
+    lines.append("-" * 50)
+
+    all_labels = [
+        'car', 'motorcycle', 'bus', 'truck',
+        'rickshaw', 'loading_van', 'van'
+    ]
+
+    for label in all_labels:
+        if label not in DETECT_CLASSES:
+            continue
+        t = counters['towards'].get(label, 0)
+        a = counters['away'].get(label, 0)
+        if t + a > 0:
+            lines.append(
+                f"{label.replace('_', ' ').title():<14}: "
+                f"{t+a:>5}   "
+                f"(T:{t:<5} A:{a:<5})"
+            )
+
+    if DETECT_OCCUPANCY and classifier_model is not None:
+        lines.append("")
+        lines.append("-" * 50)
+        lines.append("MOTORCYCLE OCCUPANCY")
+        lines.append("-" * 50)
+        lines.append(
+            f"{'1 Person':<14}: "
+            f"{occupancy_counters[0]:>5}"
+        )
+        lines.append(
+            f"{'2 Persons':<14}: "
+            f"{occupancy_counters[1]:>5}"
+        )
+
+        violation = occupancy_counters[2]
+        violation_line = (
+            f"{'3 Persons':<14}: "
+            f"{violation:>5}"
+        )
+        if violation > 0:
+            violation_line += "   ⚠ VIOLATION"
+        lines.append(violation_line)
+
+    lines.append("")
+    lines.append("=" * 50)
+
+    with open(output_path, 'w', encoding='utf-8') as f:
+        f.write('\n'.join(lines))
+
+    print(f"Summary report saved   : {output_path}")
+
 
 # ════════════════════════════════
 # OPEN VIDEO SOURCE
@@ -490,7 +491,7 @@ cap = cv2.VideoCapture(SOURCE)
 if not cap.isOpened():
     print(f"ERROR: Cannot open source: {SOURCE}")
     if IS_LIVE:
-        print(f"Check IP, username, password, "
+        print(f"Check IP, username, password "
               f"and camera is online.")
     sys.exit(1)
 
@@ -531,9 +532,15 @@ counters = {
     'away'    : collections.defaultdict(int)
 }
 occupancy_counters = {0: 0, 1: 0, 2: 0}
-counted_ids        = set()
-tracked_objects    = {}
-occupancy_cache    = {}
+
+# ── Unique ID tracking ──
+# counted_ids: stores track_id of every vehicle
+# that has already crossed the counting line
+# Once an ID is in this set it will NEVER be
+# counted again no matter how many frames it appears
+counted_ids     = set()
+tracked_objects = {}
+occupancy_cache = {}
 
 # Rolling log setup
 log_index        = 1
@@ -541,7 +548,7 @@ log_interval_sec = LOG_INTERVAL_MINUTES * 60
 log_file, log_writer, current_log_path = open_log_file(
     log_index
 )
-log_start_time   = time.time()
+log_start_time = time.time()
 
 frame_num   = 0
 processed   = 0
@@ -569,40 +576,43 @@ while True:
     if frame_num % FRAME_SKIP != 0:
         continue
 
-    processed   += 1
-    frame_start  = time.time()
+    processed  += 1
+    frame_start = time.time()
 
     # Auto detect frame dimensions
     FRAME_HEIGHT, FRAME_WIDTH = frame.shape[:2]
     COUNTING_LINE_Y = int(FRAME_HEIGHT * 0.72)
     FRAME_CENTER_X  = FRAME_WIDTH // 2
+    MAX_BOX_AREA    = FRAME_WIDTH * FRAME_HEIGHT * 0.15
 
     # ── Rolling log rotation ──
     elapsed_log = time.time() - log_start_time
     if elapsed_log >= log_interval_sec:
         log_file.close()
         print(f"Log saved              : {current_log_path}")
-        log_index      += 1
+        log_index     += 1
         log_file, log_writer, current_log_path = \
             open_log_file(log_index)
-        log_start_time  = time.time()
+        log_start_time = time.time()
 
+    # ── Run detection with ByteTrack ──
     try:
         results = detection_model.track(
-            source   = frame,
-            imgsz    = IMGSZ,
-            conf     = CONF_THRESHOLD,
-            iou      = IOU_THRESHOLD,
-            classes  = TARGET_IDS,
-            device   = DEVICE,
-            tracker  = "bytetrack.yaml",
-            persist  = True,
-            verbose  = False
+            source  = frame,
+            imgsz   = IMGSZ,
+            conf    = CONF_THRESHOLD,
+            iou     = IOU_THRESHOLD,
+            classes = TARGET_IDS,
+            device  = DEVICE,
+            tracker = "bytetrack.yaml",
+            persist = True,
+            verbose = False
         )
     except Exception as e:
         print(f"Detection error frame {frame_num}: {e}")
         continue
 
+    # ── Draw counting line ──
     cv2.line(frame,
              (0, COUNTING_LINE_Y),
              (FRAME_WIDTH, COUNTING_LINE_Y),
@@ -611,6 +621,7 @@ while True:
     if results[0].boxes is not None:
         for box in results[0].boxes:
             try:
+                # ── Skip if no track ID assigned ──
                 if box.id is None:
                     continue
 
@@ -631,9 +642,11 @@ while True:
                 if label not in DETECT_CLASSES:
                     continue
 
-                color = CLASS_COLORS.get(label,
-                                         (255, 255, 255))
+                color = CLASS_COLORS.get(
+                    label, (255, 255, 255)
+                )
 
+                # ── Size filter ──
                 if bw * bh > MAX_BOX_AREA:
                     continue
                 if bw > FRAME_WIDTH * 0.35:
@@ -641,6 +654,7 @@ while True:
                 if bh > FRAME_HEIGHT * 0.35:
                     continue
 
+                # ── Update tracker ──
                 if track_id not in tracked_objects:
                     tracked_objects[track_id] = {
                         'positions': collections.deque(
@@ -660,15 +674,17 @@ while True:
                         src_fps, FRAME_SKIP
                     )
 
-                # ── Log detection to rolling CSV ──
+                # ── Log to rolling CSV ──
+                direction_str = (
+                    'towards' if cx < FRAME_CENTER_X
+                    else 'away'
+                )
                 log_writer.writerow([
                     datetime.now().strftime(
                         "%Y-%m-%d %H:%M:%S"),
                     frame_num, track_id, label,
                     round(conf, 3), speed,
-                    cx, cy,
-                    'towards' if cx < FRAME_CENTER_X
-                    else 'away'
+                    cx, cy, direction_str
                 ])
 
                 # ── Occupancy classification ──
@@ -676,6 +692,7 @@ while True:
                 if (DETECT_OCCUPANCY and
                         label == 'motorcycle' and
                         classifier_model is not None):
+
                     need_classify = (
                         track_id not in occupancy_cache or
                         frame_num -
@@ -721,13 +738,23 @@ while True:
                         occ_id = occupancy_cache[
                             track_id]['result']
 
-                # ── Count at counting line ──
-                if (abs(cy - COUNTING_LINE_Y) <= 5
+                # ══════════════════════════════════════
+                # UNIQUE ID COUNTING
+                # Each track_id counted ONLY ONCE
+                # when it crosses the counting line
+                # ByteTrack ensures same vehicle keeps
+                # same ID across all frames
+                # ══════════════════════════════════════
+                if (abs(cy - COUNTING_LINE_Y) <= 8
                         and track_id not in counted_ids):
                     counted_ids.add(track_id)
-                    direction = ('towards'
-                                 if cx < FRAME_CENTER_X
-                                 else 'away')
+                    tracked_objects[track_id][
+                        'counted'] = True
+                    direction = (
+                        'towards'
+                        if cx < FRAME_CENTER_X
+                        else 'away'
+                    )
                     counters[direction][label] += 1
                     if (label == 'motorcycle' and
                             occ_id is not None):
@@ -738,7 +765,14 @@ while True:
                               (x1, y1), (x2, y2),
                               color, 2)
 
-                # ── Draw label and occupancy badge ──
+                # ── Draw ID on box ──
+                cv2.putText(frame,
+                            f"#{track_id}",
+                            (x2 - 30, y1 - 4),
+                            cv2.FONT_HERSHEY_SIMPLEX,
+                            0.35, (255, 255, 255), 1)
+
+                # ── Draw label and occupancy ──
                 if (label == 'motorcycle' and
                         occ_id is not None and
                         DETECT_OCCUPANCY):
@@ -752,7 +786,8 @@ while True:
 
                     (tw, th), _ = cv2.getTextSize(
                         occ_text,
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.50, 2
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.50, 2
                     )
                     pad     = 5
                     pill_x1 = x1
@@ -774,7 +809,8 @@ while True:
                                 cv2.FONT_HERSHEY_SIMPLEX,
                                 0.50, (255, 255, 255), 2)
                 else:
-                    cv2.putText(frame, f"{label[:8]}",
+                    cv2.putText(frame,
+                                f"{label[:8]}",
                                 (x1, y1 - 4),
                                 cv2.FONT_HERSHEY_SIMPLEX,
                                 0.45, color, 2)
@@ -788,8 +824,8 @@ while True:
                                 0.38, (255, 255, 255), 1)
 
             except Exception as e:
-                print(f"Box processing error "
-                      f"frame {frame_num}: {e}")
+                print(f"Box error frame "
+                      f"{frame_num}: {e}")
                 continue
 
     frame = draw_dashboard(
@@ -800,13 +836,13 @@ while True:
     frame_time = (time.time() - frame_start) * 1000
     frame_times.append(frame_time)
 
-    # ── Save video frame ──
     if SAVE_VIDEO and out_writer is not None:
         out_writer.write(frame)
 
-    # ── Show preview window ──
     if SHOW_PREVIEW:
-        cv2.imshow('Traffic Monitor — Q to quit', frame)
+        cv2.imshow(
+            'Traffic Monitor — Q to quit', frame
+        )
         if cv2.waitKey(1) & 0xFF == ord('q'):
             print("\nUser quit.")
             break
@@ -831,29 +867,45 @@ while True:
                   f"{curr_fps:.1f}FPS | "
                   f"Counted: {total_c}")
 
+# ════════════════════════════════
+# CLEANUP
+# ════════════════════════════════
+
 cap.release()
 if out_writer is not None:
     out_writer.release()
 if SHOW_PREVIEW:
     cv2.destroyAllWindows()
 
-# Close final log file
 log_file.close()
 print(f"Final log saved        : {current_log_path}")
 
 # ════════════════════════════════
-# SAVE FINAL CSV REPORT
-# ════════════════════════════════
-
-save_csv_report(counters, occupancy_counters, OUTPUT_CSV)
-
-# ════════════════════════════════
-# FINAL SUMMARY
+# CALCULATE DURATION
 # ════════════════════════════════
 
 total_time    = time.time() - start_time
-avg_ft        = np.mean(frame_times) if frame_times else 0
-achieved_fps  = 1000 / avg_ft if avg_ft > 0 else 0
+duration_secs = (frame_num / src_fps) if src_fps > 0 else 0
+
+# ════════════════════════════════
+# SAVE SUMMARY REPORT
+# ════════════════════════════════
+
+save_summary_report(
+    counters,
+    occupancy_counters,
+    duration_secs,
+    SOURCE,
+    SUMMARY_TXT
+)
+
+# ════════════════════════════════
+# FINAL CONSOLE OUTPUT
+# ════════════════════════════════
+
+avg_ft       = np.mean(frame_times) if frame_times else 0
+achieved_fps = 1000 / avg_ft if avg_ft > 0 else 0
+
 total_towards = sum(counters['towards'].values())
 total_away    = sum(counters['away'].values())
 total_all     = total_towards + total_away
@@ -861,27 +913,13 @@ total_all     = total_towards + total_away
 print("\n" + "="*55)
 print("PROCESSING COMPLETE")
 print("="*55)
-print(f"Source                 : {args.mode.upper()}")
 print(f"Frames processed       : {processed}")
 print(f"Processing time        : {total_time/60:.1f} min")
 print(f"Achieved FPS           : {achieved_fps:.1f}")
-print(f"Vehicles counted       : {total_all}")
-print(f"Towards camera         : {total_towards}")
-print(f"Away from camera       : {total_away}")
-print(f"\nVEHICLE BREAKDOWN")
-for label in DETECT_CLASSES:
-    t = counters['towards'].get(label, 0)
-    a = counters['away'].get(label, 0)
-    if t + a > 0:
-        print(f"   {label:<12} : {t+a:>4} "
-              f"[T:{t} A:{a}]")
-if DETECT_OCCUPANCY:
-    print(f"\nMOTORCYCLE OCCUPANCY")
-    print(f"   1 Person   : {occupancy_counters[0]:>4}")
-    print(f"   2 Persons  : {occupancy_counters[1]:>4}")
-    print(f"   3 Persons  : {occupancy_counters[2]:>4}")
-print(f"\nCSV report             : {OUTPUT_CSV}")
-print(f"Log files              : {LOG_FOLDER}")
+print(f"Unique vehicles counted: {total_all}")
+print(f"\nOUTPUT FILES")
 if SAVE_VIDEO:
-    print(f"Output video           : {OUTPUT_VIDEO}")
+    print(f"   Video    : {OUTPUT_VIDEO}")
+print(f"   Summary  : {SUMMARY_TXT}")
+print(f"   Logs     : {LOG_FOLDER}")
 print("="*55)

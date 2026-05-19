@@ -27,7 +27,6 @@ parser = argparse.ArgumentParser(
 )
 subparsers = parser.add_subparsers(dest='mode')
 
-# Video mode
 video_parser = subparsers.add_parser(
     'video',
     help='Process a recorded video file'
@@ -38,7 +37,6 @@ video_parser.add_argument(
     help='Full path to video file'
 )
 
-# IP camera mode
 ipcam_parser = subparsers.add_parser(
     'ipcam',
     help='Process live IP camera stream'
@@ -104,14 +102,18 @@ OUTPUT_CSV   = os.path.join(
     OUTPUT_DIR,
     f"{BASE_NAME}_report_{TIMESTAMP}.csv"
 )
+OUTPUT_LOG   = os.path.join(
+    OUTPUT_DIR,
+    f"{BASE_NAME}_log_{TIMESTAMP}.csv"
+)
 
 # ════════════════════════════════
 # CONFIG
 # ════════════════════════════════
 
-SCRIPT_DIR           = os.path.dirname(os.path.abspath(__file__))
-CUSTOM_MODEL_PATH    = os.path.join(SCRIPT_DIR, "custom_best_n.pt")
-CLASSIFIER_MODEL_PATH= os.path.join(SCRIPT_DIR, "moto_classifier_v3.pt")
+SCRIPT_DIR            = os.path.dirname(os.path.abspath(__file__))
+CUSTOM_MODEL_PATH     = os.path.join(SCRIPT_DIR, "custom_best_n.pt")
+CLASSIFIER_MODEL_PATH = os.path.join(SCRIPT_DIR, "moto_classifier_v3.pt")
 
 CONF_THRESHOLD   = 0.40
 IOU_THRESHOLD    = 0.45
@@ -197,7 +199,6 @@ classifier_model.to(DEVICE)
 print(f"Detection model        : custom_best_n.pt")
 print(f"Classifier model       : moto_classifier_v3.pt")
 
-# Warmup
 print(f"Warming up...")
 dummy = np.zeros((FRAME_HEIGHT, FRAME_WIDTH, 3), dtype=np.uint8)
 detection_model.predict(
@@ -346,6 +347,24 @@ def save_csv_report(counters, occupancy_counters,
 
     print(f"CSV report saved       : {output_path}")
 
+def save_detection_log(detection_records, output_path):
+    if detection_records:
+        with open(output_path, 'w', newline='') as f:
+            writer = csv.writer(f)
+            writer.writerow(['frame_num', 'track_id', 'label',
+                             'conf', 'speed_kmh', 'cx', 'cy',
+                             'direction'])
+            for rec in detection_records:
+                writer.writerow([
+                    rec['frame_num'], rec['track_id'],
+                    rec['label'],     rec['conf'],
+                    rec['speed_kmh'], rec['cx'],
+                    rec['cy'],        rec['direction']
+                ])
+        print(f"Detection log saved    : {output_path}")
+    else:
+        print("WARNING: No detection records to save.")
+
 # ════════════════════════════════
 # OPEN VIDEO SOURCE
 # ════════════════════════════════
@@ -424,7 +443,6 @@ while True:
     processed   += 1
     frame_start  = time.time()
 
-    # Update frame dimensions from actual frame
     FRAME_HEIGHT, FRAME_WIDTH = frame.shape[:2]
     COUNTING_LINE_Y = int(FRAME_HEIGHT * 0.72)
     FRAME_CENTER_X  = FRAME_WIDTH // 2
@@ -624,7 +642,6 @@ while True:
 
     out_writer.write(frame)
 
-    # Display live window
     cv2.imshow('Traffic Monitor — Q to quit', frame)
     if cv2.waitKey(1) & 0xFF == ord('q'):
         print("\nUser quit.")
@@ -664,6 +681,12 @@ save_csv_report(
 )
 
 # ════════════════════════════════
+# SAVE DETECTION LOG
+# ════════════════════════════════
+
+save_detection_log(detection_records, OUTPUT_LOG)
+
+# ════════════════════════════════
 # FINAL SUMMARY
 # ════════════════════════════════
 
@@ -699,4 +722,5 @@ print(f"   2 Persons  : {occupancy_counters[1]:>4}")
 print(f"   3 Persons  : {occupancy_counters[2]:>4}")
 print(f"\nOutput video           : {OUTPUT_VIDEO}")
 print(f"CSV report             : {OUTPUT_CSV}")
+print(f"Detection log          : {OUTPUT_LOG}")
 print("="*55)

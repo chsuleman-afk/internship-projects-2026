@@ -2,7 +2,7 @@
 
 ## Run With Video File
 
-```bash id="f8v7m2"
+```bash
 python detecttraffic.py video "D:\videos\traffic.mp4"
 ```
 
@@ -10,13 +10,13 @@ python detecttraffic.py video "D:\videos\traffic.mp4"
 
 ## Run With Live IP Camera
 
-```bash id="h4x1z9"
+```bash
 python detecttraffic.py ipcam CAMERA_IP USERNAME PASSWORD
 ```
 
 Example:
 
-```bash id="1v0k9f"
+```bash
 python detecttraffic.py ipcam 172.20.22.34 admin admin123
 ```
 
@@ -30,70 +30,70 @@ These settings are inside `detecttraffic.py`.
 
 # SHOW_PREVIEW
 
-```python id="4l1q2o"
+```python
 SHOW_PREVIEW = True
 ```
 
 ## True
 
 * Opens live preview window
-* Shows detections on screen
+* Shows detections in real time
 * Press `Q` to quit
 
 ## False
 
 * No preview window
-* Processing runs in background only
-* Faster performance
+* Faster processing
 
 ---
 
 # SAVE_VIDEO
 
-```python id="5v7n8c"
+```python
 SAVE_VIDEO = True
 ```
 
 ## True
 
 * Saves processed output video
-* Video contains:
+* Includes:
 
-  * detections
+  * vehicle detections
+  * tracking IDs
+  * speed estimation
+  * counting line
   * dashboard
-  * speed
-  * counting
-  * occupancy labels
+  * motorcycle occupancy
 
 ## False
 
 * No output video saved
-* Saves storage space
 * Faster processing
+* Less disk usage
 
 ---
 
 # DETECT_SPEED
 
-```python id="9z6w3k"
+```python
 DETECT_SPEED = True
 ```
 
 ## True
 
 * Estimates vehicle speed in km/h
-* Shows speed below vehicles
+* Displays speed below each vehicle
 
 ## False
 
 * Disables speed estimation
-* Improves performance slightly
+* Slightly improves performance
 
 ---
 
 # DETECT_OCCUPANCY
 
-```python id="7m2q8x"
+```python
 DETECT_OCCUPANCY = True
 ```
 
@@ -108,121 +108,93 @@ DETECT_OCCUPANCY = True
 ## False
 
 * Occupancy classifier disabled
-* Only vehicle detection runs
+* Vehicle detection continues normally
 
 ---
 
 # FRAME_SKIP
 
-```python id="3n5r8u"
+```python
 FRAME_SKIP = 2
 ```
 
-Controls how many frames are skipped.
+Controls frame sampling.
 
-## Lower Value
+Examples:
 
-* Better accuracy
+* 1 = process every frame
+* 2 = process every second frame
+* 3 = process every third frame
+
+Lower values:
+
+* Better tracking
+* Better speed estimation
 * Slower processing
 
-## Higher Value
+Higher values:
 
 * Faster processing
-* Lower accuracy
-
-Example:
-
-* `1` = process every frame
-* `2` = process every second frame
+* More tracking errors possible
 
 ---
 
 # IMGSZ
 
-```python id="8k1f4w"
-IMGSZ = 1280
+```python
+IMGSZ = 640
 ```
 
-Controls input image size.
+Input image size used by YOLO.
 
-## Higher Value
+Lower values:
 
-* Better small vehicle detection
+* Faster inference
+* Lower GPU usage
+
+Higher values:
+
+* Better small object detection
 * Slower processing
 
-## Lower Value
+Recommended value:
 
-* Faster processing
-* Less accurate for distant vehicles
-
----
-
-# CONF_THRESHOLD
-
-```python id="2q9x6p"
-CONF_THRESHOLD = 0.40
-```
-
-Detection confidence threshold.
-
-## Higher Value
-
-* Fewer false detections
-
-## Lower Value
-
-* More detections
-* May increase false positives
-
----
-
-# Output Files
-
-The system automatically creates:
-
-## Output Video
-
-(if SAVE_VIDEO=True)
-
-```plaintext id="0o6z2k"
-traffic_output.mp4
+```python
+IMGSZ = 640
 ```
 
 ---
 
-## Summary Report
+# Per-Class Confidence Thresholds
 
-```plaintext id="0b7u5e"
-traffic_summary.txt
+```python
+CLASS_CONF_THRESHOLDS = {
+    'bus'        : 0.35,
+    'car'        : 0.45,
+    'loading_van': 0.35,
+    'motorcycle' : 0.45,
+    'pedestrian' : 0.45,
+    'rickshaw'   : 0.45,
+    'truck'      : 0.35,
+    'van'        : 0.35,
+}
 ```
 
-Contains:
+Each class has its own confidence threshold.
 
-* total vehicle count
-* class-wise counts
-* occupancy summary
+Example:
+
+* Cars require 0.45 confidence
+* Trucks require 0.35 confidence
+* Pedestrians require 0.45 confidence
+
+This provides better control than using one global threshold.
 
 ---
 
-## CSV Logs
+# Vehicle Classes
 
-Saved inside:
-
-```plaintext id="2l4w8r"
-logs/
-```
-
-Contains:
-
-* timestamp
-* vehicle ID
-* speed
-* direction
-* coordinates
-
----
-
-# Detected Vehicle Classes
+The system currently detects:
 
 * Car
 * Motorcycle
@@ -231,6 +203,161 @@ Contains:
 * Rickshaw
 * Loading Van
 * Van
+* Pedestrian
+
+---
+
+# Speed Estimation
+
+Speed is estimated using:
+
+* Vehicle tracking history
+* Frame timestamps
+* Perspective-based pixel-to-meter calibration
+
+Calibration values:
+
+```python
+PIXEL_TO_METER_TOP    = 0.0272
+PIXEL_TO_METER_MIDDLE = 0.0213
+PIXEL_TO_METER_BOTTOM = 0.0120
+```
+
+Features:
+
+* Perspective correction
+* Stationary vehicle filtering
+* EMA smoothing
+* Maximum speed limit protection
+
+---
+
+# Vehicle Tracking IDs
+
+The system uses ByteTrack internally.
+
+For cleaner reports and video display:
+
+* Internal ByteTrack IDs are mapped to custom IDs
+* IDs start from 1
+* Same displayed ID appears in:
+
+  * video
+  * CSV report
+
+Example:
+
+```text
+Car #1
+Motorcycle #2
+Bus #3
+```
+
+Note:
+
+ID numbers may contain gaps because some detected vehicles never cross the counting line and therefore do not appear in final reports.
+
+---
+
+# Counting Logic
+
+Vehicles are counted when they cross the counting line.
+
+Directions:
+
+* Towards
+* Away
+
+Counts are displayed:
+
+* On dashboard
+* In TXT report
+* In CSV report
+
+---
+
+# Dashboard Information
+
+The dashboard displays:
+
+* Processing mode
+* Progress
+* Vehicle counts
+* Direction counts
+* Motorcycle occupancy statistics
+
+---
+
+# Generated Output Files
+
+The system automatically generates:
+
+## Output Video
+
+```text
+<video_name>_output_<timestamp>.mp4
+```
+
+Contains:
+
+* detections
+* tracking
+* speed
+* occupancy
+* dashboard
+
+---
+
+## Vehicle CSV Report
+
+```text
+<video_name>_vehicles_<timestamp>.csv
+```
+
+Contains:
+
+* Vehicle ID
+* Timestamp
+* Vehicle class
+* Direction
+* Average speed
+* Duration
+* Occupancy (motorcycles)
+
+---
+
+## Summary TXT Report
+
+```text
+<video_name>_report_<timestamp>.txt
+```
+
+Contains:
+
+* Video information
+* Processing statistics
+* Vehicle counts
+* Pedestrian counts
+* Occupancy summary
+* Per-class confidence thresholds
+* Vehicle appearance statistics
+
+---
+
+# Performance Notes
+
+Recommended settings:
+
+```python
+FRAME_SKIP = 2
+IMGSZ = 640
+```
+
+These settings provide a good balance between:
+
+* Detection accuracy
+* Tracking stability
+* Processing speed
 
 ---
 
@@ -238,8 +365,10 @@ Contains:
 
 Press:
 
-```plaintext id="7p1c9f"
+```text
 Q
 ```
 
 to quit safely.
+
+All reports and output videos will be saved automatically before the program exits.

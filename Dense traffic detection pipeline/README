@@ -232,8 +232,3 @@ TensorRT engines are device-specific. To deploy on Jetson:
 - [Roboflow](https://roboflow.com) — dataset annotation and management
 - Google Colab T4 GPU — training and inference
 
----
-
-## Acknowledgements
-
-Dataset annotated using Roboflow. Vehicle re-identification research reference: [PakVehicle-ReID](https://github.com/Vision-At-SEECS/PakvehicleReId) by Vision-At-SEECS, NUST.

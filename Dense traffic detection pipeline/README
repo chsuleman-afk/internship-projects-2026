@@ -1,0 +1,234 @@
+# Dense Traffic Detection Pipeline
+
+A real-time traffic monitoring system built for dense South Asian urban traffic using custom-trained YOLOv8 models, ByteTrack tracking, and TensorRT FP16 optimization. Designed and tested on Karachi, Pakistan road footage captured from an elevated diagonal camera.
+
+---
+
+## What This System Does
+
+- Detects and tracks 8 vehicle classes in real time including locally relevant classes like rickshaws and loading vans that standard COCO-trained models misclassify
+- Counts vehicles crossing a virtual counting line with direction detection (towards / away from camera)
+- Estimates vehicle speed using perspective-aware pixel-to-meter calibration with exponential moving average smoothing
+- Classifies motorcycle occupancy (1, 2, or 3 persons) using a separate YOLOv8m-cls classifier to detect overloading violations
+- Detects car brand and model using a PakWheels-trained classifier covering 31 Pakistani vehicle models
+- Generates rolling CSV log files and live summary reports
+- Supports both recorded video files and live IP camera streams
+
+---
+
+## Demo Results
+
+| Metric | Value |
+|---|---|
+| Achieved FPS | 34.6 FPS on Tesla T4 |
+| Vehicle classes | 8 (bus, car, loading van, motorcycle, pedestrian, rickshaw, truck, van) |
+| Detection model mAP50 | 0.71 |
+| Occupancy classifier accuracy | 81% overall (moto_1: 83.7%, moto_2: 81.5%, moto_3: 66.7%) |
+| Processing time | ~5 minutes for 100 seconds of 1080p 60FPS video |
+
+---
+
+## System Architecture
+
+```
+Input Video / IP Camera
+        │
+        ▼
+┌─────────────────────────┐
+│  YOLOv8n TensorRT FP16  │  ← 8-class custom detection model
+│  ByteTrack Tracker      │  ← consistent vehicle IDs across frames
+└─────────────────────────┘
+        │
+        ├──► Vehicle counting at virtual line
+        ├──► Speed estimation (perspective-aware)
+        ├──► Direction detection (towards / away)
+        │
+        ▼
+┌─────────────────────────┐
+│  Motorcycle Occupancy   │  ← YOLOv8m-cls (1/2/3 persons)
+│  Classifier v3          │  ← runs every 15 frames per track ID
+└─────────────────────────┘
+        │
+        ▼
+┌─────────────────────────┐
+│  Car Brand Classifier   │  ← YOLOv8s-cls (31 Pakistani models)
+│  PakWheels trained      │  ← Suzuki, Toyota, Honda, Kia, etc.
+└─────────────────────────┘
+        │
+        ▼
+Annotated Output Video + CSV Logs + Summary Report
+```
+
+---
+
+## Vehicle Classes
+
+| ID | Class | Notes |
+|---|---|---|
+| 0 | bus | |
+| 1 | car | |
+| 2 | loading_van | Suzuki Ravi, Mazda T-series |
+| 3 | motorcycle | includes occupancy classification |
+| 4 | pedestrian | walking persons only |
+| 5 | rickshaw | auto-rickshaw (tuk-tuk) |
+| 6 | truck | size and ratio verified |
+| 7 | van | Hiace, Shehzore passenger |
+
+---
+
+## Car Brand Classifier — 31 Classes
+
+Trained on PakWheels used car listing images covering the most common Pakistani vehicles:
+
+Suzuki Alto, Suzuki Cultus (Old), Suzuki Cultus (New), Suzuki Wagon R, Suzuki Swift, Suzuki Mehran, Suzuki Bolan, Suzuki Khyber, Toyota Corolla, Toyota Yaris, Toyota Prius, Toyota Aqua, Toyota Vitz, Toyota Fortuner, Honda City, Honda Civic, Honda BR-V, Honda Vezel, Kia Sportage, Kia Picanto, Kia Stonic, Hyundai Tucson, Hyundai Elantra, Hyundai Sonata, Changan Alsvin, Changan Karvaan, MG HS, MG ZS EV, Haval H6, Haval Jolion, DFSK Glory 580
+
+---
+
+## Key Technical Decisions
+
+**Why YOLOv8n over YOLOv8l?**
+YOLOv8n achieved higher mAP50 (0.730 vs 0.653) on our dataset. With 507 training images the larger model overfits while the smaller model generalizes better. YOLOv8n is also 14x smaller and processes at ~60 FPS vs ~15 FPS.
+
+**Why TensorRT FP16?**
+Converts PyTorch model to an optimized inference engine giving 2-3x speedup on NVIDIA GPUs. Engine is device-specific and must be recompiled for each GPU.
+
+**Why selective occupancy classification?**
+Running the classifier every 15 frames per tracked motorcycle instead of every frame reduces classifier calls by 10x with no visible quality difference, keeping the pipeline near real-time.
+
+**Why single model instead of two-model pipeline?**
+Earlier versions used separate YOLO models for different class groups causing duplicate detections and conflicting labels. Single custom-trained model eliminates all merging logic and is faster.
+
+---
+
+## Repository Structure
+
+```
+Dense_traffic_detection_pipeline.ipynb   ← Main Colab notebook
+detecttraffic.py                          ← Standalone script for Windows / Jetson
+README.md
+```
+
+The notebook is divided into cells:
+
+| Cell | Purpose |
+|---|---|
+| Cell 1 | Environment setup and GPU verification |
+| Cell 2 | Google Drive authentication and video download |
+| Cell 3 | Video inspection, ROI configuration, counting line setup |
+| Cell 3c | Roboflow dataset download |
+| Cell 3d | YOLOv8n training on custom dataset |
+| Cell 3e-TRT | TensorRT FP16 conversion and benchmarking |
+| Recovery Cell | Restore all models after Colab runtime disconnect |
+| Cell RT-A to RT-F | Real-time detection pipeline in modular sections |
+| Car Classifier | PakWheels car brand model training |
+
+---
+
+## Setup and Usage
+
+### Requirements
+
+- Google Colab with T4 GPU (free tier works)
+- Google Drive with at least 2GB free space
+- Python 3.10+
+
+### Running on Colab
+
+1. Open the notebook in Google Colab
+2. Set runtime to T4 GPU: Runtime → Change runtime type → T4 GPU
+3. Run Cell 1 to install libraries
+4. Run Cell 2 to download your video from Drive
+5. Run Cell 3 to configure ROI and counting line for your camera
+6. Run Recovery Cell to load models
+7. Run Cell RT sections for detection
+
+### Running as Standalone Script
+
+```bash
+# Process a video file
+python detecttraffic.py video "path/to/video.mp4"
+
+# Process live IP camera stream
+python detecttraffic.py ipcam 192.168.1.100 username password
+```
+
+Place `custom_best_n.pt` and `moto_classifier_v3.pt` in the same folder as the script.
+
+---
+
+## Configuration
+
+All settings are in the config section at the top of each cell. Key settings:
+
+```python
+FRAME_SKIP   = 2      # 2 = 30 FPS processed from 60 FPS video
+IMGSZ        = 640    # 640 for 720p/1080p, 1280 for better small object detection
+CONF_THRESHOLD = 0.40 # lower for more detections, higher for fewer false positives
+COUNTING_LINE_PERCENT = 0.72  # vertical position of counting line as % of frame height
+```
+
+---
+
+## Training Your Own Model
+
+### Custom Detection Model
+
+1. Annotate your video frames on [Roboflow](https://roboflow.com)
+2. Export as YOLOv8 format
+3. Run Cell 3c to download dataset
+4. Run Cell 3d to train YOLOv8n
+
+### Motorcycle Occupancy Classifier
+
+1. Extract motorcycle crops from your video
+2. Manually sort into moto_1 / moto_2 / moto_3 folders
+3. Train YOLOv8m-cls on sorted crops
+
+### Car Brand Classifier
+
+1. Scrape car images from local automotive websites
+2. Organize by brand and model into folders
+3. Train YOLOv8s-cls using the car classifier training cell
+
+---
+
+## Speed Estimation
+
+Speed estimation uses perspective-aware pixel-to-meter calibration with three vertical zones:
+
+- Top third of frame (far vehicles): 0.020 m/px
+- Middle of frame: 0.011 m/px
+- Bottom third (close vehicles): 0.006 m/px
+
+Note: Speed values are approximate. For enforcement-grade accuracy, calibration markers at known distances in the frame are required.
+
+---
+
+## Deployment on Jetson Orin Nano
+
+TensorRT engines are device-specific. To deploy on Jetson:
+
+1. Copy `custom_best_n.pt` to Jetson
+2. Run TensorRT conversion directly on Jetson device
+3. Use `detecttraffic.py` with the Jetson-compiled engine
+
+---
+
+## Limitations
+
+- Van and loading van detection accuracy is lower due to limited training data (77 annotations each)
+- Speed estimation is approximate without physical calibration markers
+- Car brand classifier trained on street-level PakWheels images may have reduced accuracy on elevated camera footage
+- TensorRT engine must be recompiled when switching GPU hardware
+
+---
+
+## Tech Stack
+
+- [YOLOv8](https://github.com/ultralytics/ultralytics) — object detection and classification
+- [ByteTrack](https://github.com/ifzhang/ByteTrack) — multi-object tracking
+- [TensorRT](https://developer.nvidia.com/tensorrt) — FP16 inference optimization
+- [OpenCV](https://opencv.org) — video processing
+- [Roboflow](https://roboflow.com) — dataset annotation and management
+- Google Colab T4 GPU — training and inference
+
